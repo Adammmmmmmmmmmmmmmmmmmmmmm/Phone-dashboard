@@ -4,7 +4,7 @@ const LOCAL=location.hostname==='localhost';
 const BROKER=LOCAL?'ws://localhost:9001':'wss://broker.emqx.io:8084/mqtt';
 const myId=(()=>{let i=load('id',null);if(!i){i=[...crypto.getRandomValues(new Uint8Array(6))].map(x=>x.toString(16).padStart(2,'0')).join('');store('id',i)}return i})();
 const buddies=new Map();
-let client=null,key=null,topic=null,map=null,meMarker=null,rideLine=null,followed=false;
+let client=null,key=null,topic=null,map=null,meMarker=null,rideLine=null,followed=false,viewingRide=false;
 const enc=new TextEncoder(),dec=new TextDecoder();
 
 // ---- crypto ----
@@ -14,24 +14,38 @@ async function derive(code){
  key=await crypto.subtle.importKey('raw',bits.slice(0,32),'AES-GCM',false,['encrypt','decrypt']);
  topic='ridedash/'+[...bits.slice(32)].map(x=>x.toString(16).padStart(2,'0')).join('');
 }
-async function send(kind,obj){
+async function publish(plain){
  const c=client; // may be cleared while we encrypt
  if(!c?.connected)return false;
  const iv=crypto.getRandomValues(new Uint8Array(12));
- const body=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify({...obj,kind,id:myId,name:$('name').value.trim()||'Rider',t:Date.now()}))));
+ const body=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,plain));
  const out=new Uint8Array(12+body.length);out.set(iv);out.set(body,12);
  c.publish(topic,out);return true;
 }
+const send=(kind,obj)=>publish(enc.encode(JSON.stringify({...obj,kind,id:myId,name:$('name').value.trim()||'Rider',t:Date.now()})));
+// voice frame: [1][6 byte id][8 byte time][audio]
+function sendVoice(audio){
+ const f=new Uint8Array(15+audio.length);f[0]=1;
+ for(let i=0;i<6;i++)f[1+i]=parseInt(myId.substr(i*2,2),16);
+ new DataView(f.buffer).setFloat64(7,Date.now());f.set(audio,15);
+ return publish(f);
+}
 async function receive(_,payload){
- let m;
- try{m=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:payload.slice(0,12)},key,payload.slice(12))))}catch(e){return}
+ let plain,m;
+ try{plain=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:payload.slice(0,12)},key,payload.slice(12)))}catch(e){return}
+ if(plain[0]===1){
+  const id=[...plain.slice(1,7)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  const t=new DataView(plain.buffer,plain.byteOffset+7,8).getFloat64(0);
+  if(id!==myId&&Math.abs(Date.now()-t)<120000&&plain.length<8000)hear(id,plain.subarray(15));
+  return;
+ }
+ try{m=JSON.parse(dec.decode(plain))}catch(e){return}
  if(m.id===myId||Math.abs(Date.now()-m.t)>120000)return;
  if(m.kind==='bye'){removeBuddy(m.id);return}
- let b=buddies.get(m.id);
- if(!b){b={};buddies.set(m.id,b);say(`${m.name} is online`,2000)}
- Object.assign(b,{name:String(m.name).slice(0,16),seen:Date.now()});
- if(m.kind==='pos'){Object.assign(b,{lat:+m.lat||null,lon:+m.lon||null,speed:+m.speed||0,trip:+m.trip||0,top:+m.top||0});if(m.lat==null)b.lat=b.lon=null}
- if(m.kind==='voice'&&typeof m.audio==='string')incoming(b.name,m.audio);
+ if(m.kind!=='pos')return;
+ let who=buddies.get(m.id);
+ if(!who){who={};buddies.set(m.id,who);say(`${m.name} is online`,2000);sendPos()}
+ Object.assign(who,{name:String(m.name).slice(0,16),seen:Date.now(),lat:m.lat==null?null:+m.lat,lon:m.lon==null?null:+m.lon,speed:+m.speed||0,trip:+m.trip||0,top:+m.top||0});
  drawBuddies();
 }
 function removeBuddy(id){const b=buddies.get(id);if(b){b.marker?.remove();buddies.delete(id);drawBuddies()}}
@@ -50,10 +64,11 @@ $('invite').onclick=()=>{
 function state(t){$('netstate').textContent=t}
 function leave(){
  if(!client)return;
+ stopMic();
  const c=client;
  send('bye',{}).finally(()=>setTimeout(()=>c.end(true),200));
  client=null;[...buddies.keys()].forEach(removeBuddy);
- $('join').textContent='GO LIVE';state('Offline. Your location is not shared.');
+ $('join').textContent='GO LIVE';state('Offline. Nothing is shared.');voiceUI();
 }
 let joining=false;
 $('join').onclick=async()=>{
@@ -64,13 +79,14 @@ $('join').onclick=async()=>{
  if(!$('name').value.trim())return say('Enter your name');
  if(code.length<10)return say('Use NEW CODE, or type the code your buddy sent');
  joining=true;startSensors();state('Connecting…');
+ muted=false;await startMic();
  await derive(code);
  client=mqtt.connect(BROKER,{clientId:'rd_'+myId+Date.now().toString(36),reconnectPeriod:3000,connectTimeout:10000});
- client.on('connect',()=>{client.subscribe(topic,()=>sendPos());state('LIVE. Your buddies can see you while this app is open.')});
+ client.on('connect',()=>{client.subscribe(topic,()=>sendPos());state('LIVE. Buddies see you and hear you while this app is open.')});
  client.on('message',receive);
  client.on('offline',()=>client&&state('No connection, retrying…'));
  client.on('error',()=>{});
- $('join').textContent='GO OFFLINE';joining=false;
+ $('join').textContent='GO OFFLINE';joining=false;voiceUI();
 };
 setInterval(()=>{if(client)sendPos();drawBuddies();drawMe()},3000);
 window.addEventListener('pagehide',leave);
@@ -78,108 +94,139 @@ window.addEventListener('pagehide',leave);
 // ---- map ----
 const pin=(label,cls)=>{const w=el('div','pin '+cls);w.append(el('i'),el('span',null,label));return L.divIcon({html:w,className:'',iconSize:[16,34],iconAnchor:[8,8]})};
 function showMap(){
+ if(!$('w-map').closest('.half')||!$('p-ride').classList.contains('active'))return;
  if(!map){
   map=L.map('map',{zoomControl:false}).setView(me.lat!=null?[me.lat,me.lon]:[48.7,19.5],me.lat!=null?15:7);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+  map.on('dragstart',()=>viewingRide=true); // stop following while you look around
  }
- startSensors();
  setTimeout(()=>{map.invalidateSize();drawMe();drawBuddies()},50);
 }
 function drawMe(){
- if(!map||me.lat==null)return;
+ if(!map||me.lat==null||!map.getSize().x)return;
  if(!meMarker)meMarker=L.marker([me.lat,me.lon],{icon:pin('You','me')}).addTo(map);
  else meMarker.setLatLng([me.lat,me.lon]);
  if(!followed){map.setView([me.lat,me.lon],15);followed=true}
+ else if(cfg.follow==='1'&&!viewingRide)map.panTo([me.lat,me.lon],{animate:false});
 }
-const away=km=>km<1?Math.round(km*1000)+' m':km.toFixed(1)+' km';
+const away=v=>v<1&&cfg.units==='kmh'?Math.round(v*1000)+' m':km(v);
 function drawBuddies(){
  const rows=[];let near=null;
  for(const [id,b] of buddies){
   const age=Math.round((Date.now()-b.seen)/1000);
   if(age>600){removeBuddy(id);continue}
-  const km=me.lat!=null&&b.lat!=null?dist(me,b):null;
-  if(km!=null&&(!near||km<near.km))near={km,name:b.name};
-  const eta=km!=null&&km>0.1&&me.speed>8?` · ~${Math.max(1,Math.round(km/me.speed*60))} min`:'';
-  rows.push(item(`${b.name}  ${km!=null?away(km):'no GPS yet'}`,
-   `${Math.round(b.speed||0)} km/h · trip ${(b.trip||0).toFixed(1)} km · top ${b.top||0}${eta}`+(age>15?` · seen ${age}s ago`:''),
-   b.lat!=null?[['SHOW',()=>map?.setView([b.lat,b.lon],16)]]:[]));
+  const gap=me.lat!=null&&b.lat!=null?dist(me,b):null;
+  if(gap!=null&&(!near||gap<near.gap))near={gap,name:b.name};
+  const eta=gap!=null&&gap>0.1&&me.speed>8?` · ~${Math.max(1,Math.round(gap/me.speed*60))} min`:'';
+  rows.push(item(`${b.name}  ${gap!=null?away(gap):'no GPS yet'}`,
+   `${spd(b.speed||0)} ${spdUnit()} · trip ${km(b.trip||0)} · top ${spd(b.top||0)}${eta}`+(age>15?` · seen ${age}s ago`:''),
+   b.lat!=null?[['SHOW',()=>showBuddy(b)]]:[]));
   if(map&&b.lat!=null){
    if(!b.marker)b.marker=L.marker([b.lat,b.lon],{icon:pin(b.name,'')}).addTo(map);else b.marker.setLatLng([b.lat,b.lon]);
   }
  }
  $('buddylist').replaceChildren(...(rows.length?rows:[el('p','dim',client?'Waiting for buddies…':'Go live in the BUDDY tab to see friends.')]));
- $('nearest').textContent=near?`${near.name} is ${away(near.km)} away`:'';
+ $('nearest').textContent=near?`${near.name} is ${away(near.gap)} away`:'';
 }
-$('center').onclick=()=>me.lat!=null?map.setView([me.lat,me.lon],16):say('Waiting for GPS');
+// make sure the map is on screen before moving it
+function withMap(fn){
+ openTab('ride');
+ if(!$('w-map').closest('.half'))pickHalf(cfg.bottom==='none'?'top':'bottom','map');
+ showMap();setTimeout(fn,100);
+}
+function showBuddy(who){withMap(()=>{viewingRide=true;map.setView([who.lat,who.lon],16)})}
+$('center').onclick=()=>{viewingRide=false;me.lat!=null?map.setView([me.lat,me.lon],16):say('Waiting for GPS')};
 $('fit').onclick=()=>{
  const pts=[...buddies.values()].filter(b=>b.lat!=null).map(b=>[b.lat,b.lon]);
  if(me.lat!=null)pts.push([me.lat,me.lon]);
- if(pts.length)map.fitBounds(pts,{padding:[40,40],maxZoom:16});
+ if(pts.length){viewingRide=true;map.fitBounds(pts,{padding:[40,40],maxZoom:16})}
 };
 function showRide(r){
- openTab('map');followed=true;
- setTimeout(()=>{
-  rideLine?.remove();
+ withMap(()=>{
+  viewingRide=true;followed=true;rideLine?.remove();
   const top=r.pts.reduce((a,b)=>b[2]>a[2]?b:a);
-  rideLine=L.layerGroup([L.polyline(r.pts.map(p=>[p[0],p[1]]),{color:'#ff2d20',weight:5}),L.marker([top[0],top[1]],{icon:pin(`Top ${top[2]} km/h`,'')})]).addTo(map);
+  rideLine=L.layerGroup([L.polyline(r.pts.map(p=>[p[0],p[1]]),{color:cfg.color,weight:5}),L.marker([top[0],top[1]],{icon:pin(`Top ${spd(top[2])} ${spdUnit()}`,'')})]).addTo(map);
   map.fitBounds(r.pts.map(p=>[p[0],p[1]]),{padding:[30,30]});
- },100);
+ });
 }
 
-// ---- walkie-talkie ----
-// 8 kHz mu-law audio: small, and plays on both iPhone and Android.
-let ctx=null,recording=null,lastClip=null,queueEnd=0;
+// ---- always-on voice chat ----
+// 8 kHz mu-law in quarter-second pieces. A noise gate sends only when someone speaks.
+let ctx=null,mic=null,muted=false,gain=null,micStarting=false;
+const voices=new Map(); // id -> time the next piece should play
 const radio=t=>$('radiostate').textContent=t;
 function session(type){try{if(navigator.audioSession)navigator.audioSession.type=type}catch(e){}}
 function unlockAudio(){ctx??=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state!=='running')ctx.resume()}
 document.addEventListener('pointerdown',()=>{if(ctx&&ctx.state!=='running')ctx.resume()});
 const muEncode=x=>{const s=Math.sign(x),v=Math.log1p(255*Math.min(1,Math.abs(x)))/Math.log(256);return Math.round((s*v+1)*127.5)};
 const muDecode=b=>{const v=b/127.5-1;return Math.sign(v)*(Math.pow(256,Math.abs(v))-1)/255};
-function beep(f=880){if(!ctx)return;const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;g.gain.value=.15;o.connect(g).connect(ctx.destination);o.start();o.stop(ctx.currentTime+.1)}
-function play(b64){
- unlockAudio();
- const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));if(!bytes.length||bytes.length>130000)return;
+const threshold=()=>cfg.gate*cfg.gate*0.0012;
+
+function hear(id,bytes){
+ if(!ctx||!bytes.length)return;
  const buf=ctx.createBuffer(1,bytes.length,8000),ch=buf.getChannelData(0);
  for(let i=0;i<bytes.length;i++)ch[i]=muDecode(bytes[i]);
- const src=ctx.createBufferSource();src.buffer=buf;src.connect(ctx.destination);
- const at=Math.max(ctx.currentTime+.15,queueEnd);queueEnd=at+buf.duration;src.start(at);
+ if(!gain){gain=ctx.createGain();gain.connect(ctx.destination)}
+ gain.gain.value=cfg.volume/100;
+ let at=voices.get(id)||0;
+ if(at<ctx.currentTime||at>ctx.currentTime+1.5)at=ctx.currentTime+0.2; // restart after a pause or a pile-up
+ const src=ctx.createBufferSource();src.buffer=buf;src.connect(gain);src.start(at);
+ voices.set(id,at+buf.duration);
+ const who=buddies.get(id);if(who)radio('🔊 '+who.name);
 }
-function incoming(name,audio){
- lastClip=audio;session('playback');unlockAudio();beep();play(audio);
- say('🔊 '+name,2000);radio('Last message from '+name);
+
+function voiceUI(talking){
+ const p=$('micpill');
+ p.className=!mic?'':muted?'muted':talking?'talking':'live';
+ p.textContent=!mic?'VOICE OFF':muted?'MUTED':'MIC LIVE';
+ document.querySelectorAll('.mute').forEach(b=>{b.classList.toggle('muted',muted);b.textContent=muted?'🔇 UNMUTE':'🎙 MUTE'});
 }
-$('replay').onclick=()=>{if(!lastClip)return say('No messages yet');session('playback');play(lastClip)};
-function talkButtons(live){document.querySelectorAll('.talk').forEach(b=>{b.classList.toggle('live',live);b.textContent=live?'■ SEND':b.classList.contains('big')?'🎙 TAP TO TALK':'🎙 TALK'})}
-let opening=false;
-async function talk(){
- if(recording)return stopTalk();
- if(opening)return;
- if(!client?.connected)return say('Go live in the BUDDY tab first');
- opening=true;unlockAudio();session('play-and-record');
+async function startMic(){
+ if(mic||micStarting)return;
+ micStarting=true;unlockAudio();session('play-and-record');
  let stream;
  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
- catch(e){opening=false;return say('Allow the microphone for this app',5000)}
- const src=ctx.createMediaStreamSource(stream),node=ctx.createScriptProcessor(4096,1,1),out=[];
- const step=ctx.sampleRate/8000;let pos=0;
+ catch(e){micStarting=false;radio('Microphone blocked: you can hear buddies but not talk');session('playback');return}
+ const src=ctx.createMediaStreamSource(stream),node=ctx.createScriptProcessor(2048,1,1);
+ const step=ctx.sampleRate/8000;
+ let pos=0,out=[],energy=0,count=0,openUntil=0,before=null;
  node.onaudioprocess=e=>{
   const x=e.inputBuffer.getChannelData(0);
+  for(let i=0;i<x.length;i++)energy+=x[i]*x[i];
+  count+=x.length;
   for(;pos<x.length;pos+=step){ // average each window to avoid hiss from downsampling
    let sum=0,c=0;for(let i=Math.floor(pos);i<Math.min(x.length,pos+step);i++){sum+=x[i];c++}
    out.push(muEncode(c?sum/c:0));
   }
   pos-=x.length;
+  if(out.length<2000)return;
+  const piece=Uint8Array.from(out),level=Math.sqrt(energy/count),now=Date.now();
+  out=[];energy=0;count=0;
+  $('level').style.width=Math.min(100,level/0.12*100)+'%';$('gatemark').style.left=Math.min(99,threshold()/0.12*100)+'%';
+  if(muted){before=null;voiceUI(false);return}
+  if(cfg.gate==0||level>threshold())openUntil=now+900;
+  const talking=now<openUntil;
+  if(talking){if(before)sendVoice(before);sendVoice(piece);before=null}
+  else before=piece; // kept so the first syllable is not cut off
+  voiceUI(talking);
  };
  src.connect(node);node.connect(ctx.destination);
- recording={stream,src,node,out,timer:setTimeout(stopTalk,15000)};
- opening=false;talkButtons(true);beep(1200);radio('Talking… tap again to send');
+ mic={stream,src,node};micStarting=false;
+ stream.getAudioTracks()[0].onended=()=>{stopMic();voiceUI()};
+ radio('Voice chat is on. Just talk.');voiceUI();
 }
-function stopTalk(){
- const r=recording;if(!r)return;recording=null;clearTimeout(r.timer);
- r.node.disconnect();r.src.disconnect();r.stream.getTracks().forEach(t=>t.stop());
- session('playback');talkButtons(false);
- if(r.out.length<2400)return radio('Too short, not sent');
- let s='';for(let i=0;i<r.out.length;i+=8192)s+=String.fromCharCode(...r.out.slice(i,i+8192));
- send('voice',{audio:btoa(s)}).then(ok=>{radio(ok?'Sent':'Not sent: no connection');beep(ok?660:220)});
+function stopMic(){
+ if(!mic)return;
+ mic.node.onaudioprocess=null;mic.node.disconnect();mic.src.disconnect();mic.stream.getTracks().forEach(t=>t.stop());
+ mic=null;session('playback');radio('Voice chat starts when you go live.');
 }
-document.querySelectorAll('.talk').forEach(b=>b.onclick=talk);
-drawBuddies();
+function toggleMute(){
+ if(!client)return say('Go live in the BUDDY tab first');
+ if(!mic){muted=false;return startMic()}
+ muted=!muted;voiceUI();
+}
+document.querySelectorAll('.mute').forEach(b=>b.onclick=toggleMute);
+$('micpill').onclick=toggleMute;
+// a phone call or app switch can stop the mic: bring it back
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&client){unlockAudio();if(!mic)startMic()}});
+layout();drawBuddies();

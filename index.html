@@ -15,85 +15,74 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><span id="clock">--:--</span><div id="engine"><i></i><span id="etext">ENGINE ?</span></div><span id="gps">GPS –</span></header>
+<header><span id="clock">--:--</span><button id="micpill">VOICE OFF</button><span id="gps">GPS –</span></header>
 
-<section class="page active" id="p-dash">
- <div class="hero">
-  <div id="speed">0</div><div class="unit">KM/H</div>
+<section class="page active" id="p-ride">
+ <div id="halves"><div class="half" id="h1"></div><div class="half" id="h2"></div></div>
+ <div class="row">
+  <button id="start" class="accent">START</button>
+  <button id="rec">● RECORD</button>
+  <button id="reset">HOLD: RESET</button>
+  <button class="mute">🎙 MUTE</button>
+ </div>
+</section>
+
+<div id="stash">
+ <div class="widget" id="w-speed">
+  <div id="speed">0</div><div class="unit" id="unit">KM/H</div>
   <div class="bar" id="bar"></div>
-  <div class="vib">VIBRATION<div class="track"><div id="vibfill"></div><div id="vibmark"></div></div></div>
   <div id="nearest" class="dim"></div>
  </div>
- <div class="stats">
-  <div class="s"><small>TRIP</small><b id="trip">0.00</b><em>km</em></div>
-  <div class="s"><small>MAX</small><b id="max">0</b><em>km/h</em></div>
-  <div class="s"><small>AVG</small><b id="avg">0</b><em>km/h</em></div>
-  <div class="s"><small>TOTAL</small><b id="odo">0.0</b><em>km</em></div>
-  <div class="s"><small>ENGINE TIME</small><b id="hours">0:00</b><em>h</em></div>
-  <div class="s"><small>RIDE TIME</small><b id="ride">0:00</b></div>
-  <div class="s"><small>ALTITUDE</small><b id="alt">–</b><em>m</em></div>
-  <div class="s"><small>HEADING</small><b id="head">–</b></div>
-  <div class="s"><small>G-FORCE</small><b id="g">0.0</b><em>g</em></div>
- </div>
- <div class="row">
-  <button id="start" class="red">START</button>
-  <button id="rec">● RECORD</button>
-  <button id="cal">CALIBRATE</button>
-  <button id="reset">HOLD: RESET</button>
- </div>
- <div class="row"><button class="talk">🎙 TALK</button><button id="sharestats">SEND STATS</button></div>
-</section>
-
-<section class="page" id="p-map">
- <div id="map"></div>
- <div id="buddylist" class="list"></div>
- <div class="row"><button id="center">CENTER ON ME</button><button id="fit">SHOW EVERYONE</button><button class="talk">🎙 TALK</button></div>
-</section>
+ <div class="widget" id="w-stats"></div>
+ <div class="widget" id="w-map"><div id="map"></div><div class="mapbtns"><button id="center">◎ ME</button><button id="fit">ALL</button></div></div>
+ <div class="widget" id="w-buddies"><div id="buddylist" class="list"></div></div>
+</div>
 
 <section class="page scroll" id="p-buddy">
  <h2>Buddies</h2>
- <p class="dim">Everyone with the same group code sees each other and can talk. Only give it to people you trust with your location.</p>
+ <p class="dim">Everyone with the same group code sees your location and hears your mic. Only give it to people you trust.</p>
  <label>Your name<input id="name" maxlength="16" autocomplete="off"></label>
  <label>Group code<input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
  <div class="row"><button id="newcode">NEW CODE</button><button id="invite">INVITE</button></div>
- <div class="row"><button id="join" class="red">GO LIVE</button></div>
- <p id="netstate" class="dim">Offline. Your location is not shared.</p>
- <button class="talk big">🎙 TAP TO TALK</button>
- <p id="radiostate" class="dim">Tap once to talk, tap again to send. Max 15 seconds.</p>
- <button id="replay">▶ PLAY LAST MESSAGE</button>
+ <div class="row"><button id="join" class="accent">GO LIVE</button></div>
+ <p id="netstate" class="dim">Offline. Nothing is shared.</p>
+ <button class="mute big">🎙 MUTE</button>
+ <p id="radiostate" class="dim">Voice chat starts when you go live.</p>
 </section>
 
 <section class="page scroll" id="p-garage">
  <h2>Service</h2>
- <p class="dim">Counts from engine time. The starting intervals are only examples: use the ones in your bike's manual.</p>
- <label>Bike name<input id="bike" maxlength="24" placeholder="My bike"></label>
- <label>Engine hours so far<input id="setHours" type="number" inputmode="decimal" min="0" step="0.1"></label>
+ <p class="dim">Counts your riding time. The starting intervals are only examples: use the ones in your bike's manual.</p>
+ <label>Bike name<input id="bike" maxlength="24" placeholder="My e-moto"></label>
+ <label>Riding hours so far<input id="setHours" type="number" inputmode="decimal" min="0" step="0.1"></label>
  <div id="service" class="list"></div>
- <div class="add"><input id="sname" placeholder="New job (e.g. chain)"><input id="sint" type="number" inputmode="numeric" placeholder="hours"><button id="sadd">ADD</button></div>
+ <div class="add"><input id="sname" placeholder="New job"><input id="sint" type="number" inputmode="numeric" placeholder="hours"><button id="sadd">ADD</button></div>
  <h2>Rides</h2>
+ <button id="sharestats" class="wide">SEND MY STATS</button>
  <div id="rides" class="list"></div>
 </section>
 
-<section class="page scroll" id="p-school">
- <h2>Lessons</h2>
- <div class="card"><small id="nowlabel">NOW</small><b id="now">–</b><span id="nowsub" class="dim"></span></div>
- <div class="card"><small>NEXT</small><b id="next">–</b><span id="nextsub" class="dim"></span></div>
- <details><summary>Edit timetable</summary>
-  <p class="dim">One lesson per line: day, start, end, subject, room.<br>Mon 08:00 08:45 Maths 3.16</p>
-  <textarea id="tt" rows="10" spellcheck="false"></textarea><button id="ttsave">SAVE</button>
- </details>
- <h2>Train / bus</h2>
- <div class="card"><small>LEAVE HOME IN</small><b id="leave">–</b><span id="trainsub" class="dim">Add your times below</span></div>
- <details><summary>Edit times</summary>
-  <label>Minutes from home to the stop<input id="walk" type="number" inputmode="numeric" min="0"></label>
-  <label>Departure times, Monday to Friday<textarea id="trains" rows="3" placeholder="06:42, 07:15"></textarea></label>
-  <button id="trsave">SAVE</button>
- </details>
+<section class="page scroll" id="p-settings">
+ <h2>Screen</h2>
+ <label>First half (top, or left when sideways)<select id="s-top"></select></label>
+ <label>Second half<select id="s-bottom"></select></label>
+ <label>Size of first half<input id="s-split" type="range" min="25" max="75" step="5"></label>
+ <h2>Look</h2>
+ <label>Colour<div class="row" id="colors"></div></label>
+ <label>Units<select id="s-units"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>
+ <label>Speed bar goes up to<select id="s-barmax"><option>50</option><option>80</option><option>120</option><option>160</option></select></label>
+ <h2>Stats to show</h2>
+ <div id="s-stats" class="chips"></div>
+ <h2>Voice</h2>
+ <label>Mic cut-off: <span id="gatetext"></span><input id="s-gate" type="range" min="0" max="10" step="1"></label>
+ <p class="dim">Higher blocks more wind noise. 0 keeps the mic open all the time and uses the most data.</p>
+ <div class="track"><div id="level"></div><div id="gatemark"></div></div>
+ <label>Buddy volume<input id="s-volume" type="range" min="50" max="300" step="10"></label>
+ <h2>Map</h2>
+ <label>Follow me<select id="s-follow"><option value="1">On</option><option value="0">Off</option></select></label>
 </section>
 
-<nav id="tabs">
- <button data-p="dash" class="active">DASH</button><button data-p="map">MAP</button><button data-p="buddy">BUDDY</button><button data-p="garage">GARAGE</button><button data-p="school">SCHOOL</button>
-</nav>
+<nav id="tabs"><button data-p="ride" class="active">RIDE</button><button data-p="buddy">BUDDY</button><button data-p="garage">GARAGE</button><button data-p="settings">SETTINGS</button></nav>
 <div id="msg"></div>
 <script src="lib/leaflet.js"></script>
 <script src="lib/mqtt.min.js"></script>
