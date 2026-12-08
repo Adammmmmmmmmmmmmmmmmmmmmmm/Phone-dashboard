@@ -201,6 +201,7 @@ for(const [id,[label]] of Object.entries(STATS)){
 
 // ---- tabs ----
 function openTab(name){
+ if(name==='market')return void(location.href='market.html');
  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='p-'+name));
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.p===name));
  if(name==='garage')garage();
