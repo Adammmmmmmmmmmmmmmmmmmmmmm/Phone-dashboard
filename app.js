@@ -23,19 +23,26 @@ for(let i=0;i<24;i++)$('bar').appendChild(el('i'));
 
 function dist(a,b){const r=Math.PI/180,x=(b.lon-a.lon)*r*Math.cos((a.lat+b.lat)*r/2),y=(b.lat-a.lat)*r;return Math.hypot(x,y)*6371}
 
+let still=0,pending=0;
 function onPos(p){
  const c=p.coords;lastFix=Date.now();
  $('gps').textContent='GPS ±'+Math.round(c.accuracy)+'m';
  const here={lat:c.latitude,lon:c.longitude};
- if(c.accuracy>35){me.speed=0;if(me.lat==null)Object.assign(me,here);return}
- let v=c.speed;
+ if(c.accuracy>25){me.speed=0;if(me.lat==null)Object.assign(me,here);return} // weak fix: ignore
  const dt=last?(p.timestamp-last.t)/1000:0,step=last?dist(last,here):0;
- if(v==null||v<0)v=dt>0&&dt<5?step*1000/dt:0;
- v*=3.6;if(v<2.5)v=0;
+ const derived=dt>0.3&&dt<8?step*1000/dt*3.6:null; // speed from how far we really moved
+ let v=c.speed!=null&&c.speed>=0?c.speed*3.6:(derived??0);
+ // GPS jumps while standing still: the reported speed must roughly match the distance moved
+ if(derived!=null&&v>12&&derived<v*0.4&&step*1000<c.accuracy*1.5)v=0;
+ if(v<3.5)v=0;
+ // going from standstill to fast needs two good fixes in a row
+ if(v>25&&me.speed<5){if(++pending<2){return}}else pending=0;
+ // a real bike cannot gain 60 km/h in one second
+ if(dt>0&&dt<3&&v-me.speed>60){v=me.speed}
  if(!last)last={...here,t:p.timestamp};
- else if(v>0){if(dt<10){d.trip+=step;d.odo+=step;d.ride+=dt;d.moving+=dt}last={...here,t:p.timestamp}}
+ else if(v>0){if(dt<10&&step*1000>c.accuracy*0.5){d.trip+=step;d.odo+=step;d.ride+=dt;d.moving+=dt}last={...here,t:p.timestamp}}
  else last.t=p.timestamp;
- Object.assign(me,here,{speed:v});d.max=Math.max(d.max,v);
+ Object.assign(me,here,{speed:v});if(v>d.max&&v<150)d.max=v;
  altitude=c.altitude;
  if(v>5&&c.heading!=null&&!isNaN(c.heading))heading=['N','NE','E','SE','S','SW','W','NW'][Math.round(c.heading/45)%8];
  if(rec&&v>0)addPoint(here,v);
@@ -94,7 +101,7 @@ $('reset').onpointerup=$('reset').onpointerleave=$('reset').onpointercancel=()=>
 async function shareText(text){
  try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);say('Copied. Paste it to your buddy.')}}catch(e){}
 }
-$('sharestats').onclick=()=>shareText(`${$('bike').value||'My ride'}: ${km(d.trip)}, top ${spd(d.max)} ${spdUnit()}, ride time ${mmss(d.ride)}, total ${km(d.odo,0)}`);
+$('sharestats').onclick=()=>shareCard(rides[0]||null);
 
 // ---- ride recorder ----
 let rec=load('rec',null),rides=load('rides',[]);
@@ -142,7 +149,7 @@ function garage(){
  if(document.activeElement!==$('setHours'))$('setHours').value=hours.toFixed(1);
  $('rides').replaceChildren(...(rides.length?rides.map((r,i)=>item(new Date(r.t).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),
   `${km(r.km)} · top ${spd(r.top)} ${spdUnit()}`,
-  [['MAP',()=>showRide(r)],['GPX',()=>exportRide(r)],['✕',sure(()=>{rides.splice(i,1);store('rides',rides);garage()})]])):[el('p','dim','No rides yet. Press RECORD on the dashboard.')]));
+  [['MAP',()=>showRide(r)],['SHARE',()=>shareCard(r)],['GPX',()=>exportRide(r)],['✕',sure(()=>{rides.splice(i,1);store('rides',rides);garage()})]])):[el('p','dim','No rides yet. Press RECORD on the dashboard.')]));
 }
 $('setHours').onchange=e=>{
  const h=parseFloat(e.target.value);if(!(h>=0))return;
@@ -152,7 +159,7 @@ $('sadd').onclick=()=>{const name=$('sname').value.trim(),h=parseFloat($('sint')
 $('bike').value=load('bike','');$('bike').onchange=e=>store('bike',e.target.value);
 
 // ---- ride screen layout ----
-const WIDGETS={speed:'Speed',map:'Map',stats:'Stats',buddies:'Buddies',none:'Nothing (one big screen)'};
+const WIDGETS={speed:'Speed',map:'Map',stats:'Stats',buddies:'Friends',none:'Nothing (one big screen)'};
 function layout(){
  Object.keys(WIDGETS).forEach(w=>w!=='none'&&$('stash').append($('w-'+w)));
  const two=cfg.bottom!=='none';

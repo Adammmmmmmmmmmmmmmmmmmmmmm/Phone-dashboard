@@ -39,7 +39,7 @@
 </div>
 
 <section class="page scroll" id="p-buddy">
- <h2>Buddies</h2>
+ <h2>Friends</h2>
  <p class="dim">Everyone with the same group code sees your location and hears your mic. Only give it to people you trust.</p>
  <label>Your name<input id="name" maxlength="16" autocomplete="off"></label>
  <label>Group code<input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
@@ -58,7 +58,7 @@
  <div id="service" class="list"></div>
  <div class="add"><input id="sname" placeholder="New job"><input id="sint" type="number" inputmode="numeric" placeholder="hours"><button id="sadd">ADD</button></div>
  <h2>Rides</h2>
- <button id="sharestats" class="wide">SEND MY STATS</button>
+ <button id="sharestats" class="wide">SHARE LAST RIDE AS PHOTO</button>
  <div id="rides" class="list"></div>
 </section>
 
@@ -77,16 +77,17 @@
  <label>Mic cut-off: <span id="gatetext"></span><input id="s-gate" type="range" min="0" max="10" step="1"></label>
  <p class="dim">Higher blocks more wind noise. 0 keeps the mic open all the time and uses the most data.</p>
  <div class="track"><div id="level"></div><div id="gatemark"></div></div>
- <label>Buddy volume<input id="s-volume" type="range" min="50" max="300" step="10"></label>
+ <label>Friends' volume<input id="s-volume" type="range" min="50" max="300" step="10"></label>
  <h2>Map</h2>
  <label>Follow me<select id="s-follow"><option value="1">On</option><option value="0">Off</option></select></label>
 </section>
 
-<nav id="tabs"><button data-p="ride" class="active">RIDE</button><button data-p="buddy">BUDDY</button><button data-p="garage">GARAGE</button><button data-p="settings">SETTINGS</button></nav>
+<nav id="tabs"><button data-p="ride" class="active">RIDE</button><button data-p="buddy">FRIEND</button><button data-p="garage">GARAGE</button><button data-p="settings">SETTINGS</button></nav>
 <div id="msg"></div>
 <script src="lib/leaflet.js"></script>
 <script src="lib/mqtt.min.js"></script>
 <script src="app.js"></script>
 <script src="buddy.js"></script>
+<script src="share.js"></script>
 </body>
 </html>

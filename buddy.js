@@ -1,4 +1,4 @@
-// Buddy map and walkie-talkie. Messages pass through a free public relay,
+// Friends map and walkie-talkie. Messages pass through a free public relay,
 // so everything is encrypted on the phone with a key made from the group code.
 const LOCAL=location.hostname==='localhost';
 const BROKER=LOCAL?'ws://localhost:9001':'wss://broker.emqx.io:8084/mqtt';
@@ -59,7 +59,7 @@ $('name').onchange=e=>store('name',e.target.value);$('code').onchange=e=>store('
 $('newcode').onclick=()=>{if(client)return say('Go offline first');$('code').value=makeCode();store('code',$('code').value)};
 $('invite').onclick=()=>{
  if(!$('code').value)$('newcode').onclick();
- shareText(`Join my Ride Dash group. Open ${location.origin+location.pathname} → BUDDY → group code: ${$('code').value}`);
+ shareText(`Join my Ride Dash group. Open ${location.origin+location.pathname} → FRIEND → group code: ${$('code').value}`);
 };
 function state(t){$('netstate').textContent=t}
 function leave(){
@@ -77,12 +77,12 @@ $('join').onclick=async()=>{
  if(joining)return;
  const code=cleanCode($('code').value);
  if(!$('name').value.trim())return say('Enter your name');
- if(code.length<10)return say('Use NEW CODE, or type the code your buddy sent');
+ if(code.length<10)return say('Use NEW CODE, or type the code your friend sent');
  joining=true;startSensors();state('Connecting…');
  muted=false;await startMic();
  await derive(code);
  client=mqtt.connect(BROKER,{clientId:'rd_'+myId+Date.now().toString(36),reconnectPeriod:3000,connectTimeout:10000});
- client.on('connect',()=>{client.subscribe(topic,()=>sendPos());state('LIVE. Buddies see you and hear you while this app is open.')});
+ client.on('connect',()=>{client.subscribe(topic,()=>sendPos());state('LIVE. Friends see you and hear you while this app is open.')});
  client.on('message',receive);
  client.on('offline',()=>client&&state('No connection, retrying…'));
  client.on('error',()=>{});
@@ -125,7 +125,7 @@ function drawBuddies(){
    if(!b.marker)b.marker=L.marker([b.lat,b.lon],{icon:pin(b.name,'')}).addTo(map);else b.marker.setLatLng([b.lat,b.lon]);
   }
  }
- $('buddylist').replaceChildren(...(rows.length?rows:[el('p','dim',client?'Waiting for buddies…':'Go live in the BUDDY tab to see friends.')]));
+ $('buddylist').replaceChildren(...(rows.length?rows:[el('p','dim',client?'Waiting for friends…':'Go live in the FRIEND tab to see friends.')]));
  $('nearest').textContent=near?`${near.name} is ${away(near.gap)} away`:'';
 }
 // make sure the map is on screen before moving it
@@ -186,7 +186,7 @@ async function startMic(){
  micStarting=true;unlockAudio();session('play-and-record');
  let stream;
  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
- catch(e){micStarting=false;radio('Microphone blocked: you can hear buddies but not talk');session('playback');return}
+ catch(e){micStarting=false;radio('Microphone blocked: you can hear friends but not talk');session('playback');return}
  const src=ctx.createMediaStreamSource(stream),node=ctx.createScriptProcessor(2048,1,1);
  const step=ctx.sampleRate/8000;
  let pos=0,out=[],energy=0,count=0,openUntil=0,before=null;
@@ -221,7 +221,7 @@ function stopMic(){
  mic=null;session('playback');radio('Voice chat starts when you go live.');
 }
 function toggleMute(){
- if(!client)return say('Go live in the BUDDY tab first');
+ if(!client)return say('Go live in the FRIEND tab first');
  if(!mic){muted=false;return startMic()}
  muted=!muted;voiceUI();
 }
