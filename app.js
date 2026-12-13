@@ -8,7 +8,7 @@ function say(t,ms=3000){const m=$('msg');m.textContent=t;m.style.display='block'
 // keeps totals from earlier versions
 const d=Object.assign({trip:0,max:0,ride:0,odo:0,moving:0},load('rr50dash',{}));
 const save=()=>store('rr50dash',d);
-const cfg=Object.assign({top:'speed',bottom:'map',split:50,color:'#ff2d20',units:'kmh',barmax:80,stats:['trip','max','avg','odo','ride','clockride'],gate:3,volume:150,follow:'1'},load('cfg',{}));
+const cfg=Object.assign({top:'speed',bottom:'map',split:50,color:'#ff2d20',units:'kmh',barmax:80,stats:['trip','max','avg','odo','ride','clockride'],gate:3,volume:150,follow:'1',vq:6000,range:0},load('cfg',{}));
 const saveCfg=()=>store('cfg',cfg);
 const me={lat:null,lon:null,speed:0};
 let shown=0,last=null,lastFix=0,started=false,gforce=0,altitude=null,heading='–';
@@ -192,7 +192,7 @@ for(const c of ['#ff2d20','#ff8a00','#0a84ff','#16a34a','#c026d3']){
  const b=el('button');b.dataset.c=c;b.style.background=c;b.setAttribute('aria-label','colour '+c);
  b.onclick=()=>{cfg.color=c;saveCfg();look()};$('colors').append(b);
 }
-for(const name of ['split','units','barmax','gate','volume','follow']){
+for(const name of ['split','units','barmax','gate','volume','follow','vq','range']){
  const input=$('s-'+name);input.value=cfg[name];
  input.oninput=()=>{cfg[name]=['units','follow'].includes(name)?input.value:+input.value;saveCfg();look();if(name==='split')layout()};
 }

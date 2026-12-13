@@ -48,6 +48,7 @@
  <p id="netstate" class="dim">Offline. Nothing is shared.</p>
  <button class="mute big">🎙 MUTE</button>
  <p id="radiostate" class="dim">Voice chat starts when you go live.</p>
+ <p id="datause" class="dim"></p>
 </section>
 
 <section class="page scroll" id="p-garage">
@@ -77,6 +78,9 @@
  <label>Mic cut-off: <span id="gatetext"></span><input id="s-gate" type="range" min="0" max="10" step="1"></label>
  <p class="dim">Higher blocks more wind noise. 0 keeps the mic open all the time and uses the most data.</p>
  <div class="track"><div id="level"></div><div id="gatemark"></div></div>
+ <label>Voice quality<select id="s-vq"><option value="8000">Clear (32 kbps)</option><option value="6000">Saver (24 kbps)</option><option value="4000">Tiny (16 kbps)</option></select></label>
+ <label>Voice range<select id="s-range"><option value="0">Anywhere</option><option value="1000">1 km</option><option value="500">500 m</option><option value="200">200 m</option><option value="100">100 m</option></select></label>
+ <p class="dim">Range: you only send voice when a friend is closer than this, and only hear friends inside it. With nobody in range, nothing is sent.</p>
  <label>Friends' volume<input id="s-volume" type="range" min="50" max="300" step="10"></label>
  <h2>Map</h2>
  <label>Follow me<select id="s-follow"><option value="1">On</option><option value="0">Off</option></select></label>
