@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><span id="clock">--:--</span><button id="micpill">VOICE OFF</button><span id="gps">GPS –</span></header>
+<header><span id="clock">--:--</span><button id="micpill">VOICE OFF</button><span class="hr"><span id="gps">GPS –</span><button id="themebtn" aria-label="Change theme">◐</button></span></header>
 
 <section class="page active" id="p-ride">
  <div id="halves"><div class="half" id="h1"></div><div class="half" id="h2"></div></div>
@@ -30,7 +30,8 @@
 
 <div id="stash">
  <div class="widget" id="w-speed">
-  <div id="gauge"><svg id="ticks" viewBox="0 0 200 200"></svg><div id="readout"><div id="speed">0</div></div><div class="unit" id="unit">KM/H</div></div>
+  <div id="speed">0</div><div class="unit" id="unit">KM/H</div>
+  <div class="bar" id="bar"></div>
   <div id="nearest" class="dim"></div>
  </div>
  <div class="widget" id="w-stats"></div>
@@ -72,7 +73,7 @@
  <label>Colour<div class="row" id="colors"></div></label>
  <label>Theme<select id="s-theme"><option value="sun">Auto: black at night, white by day</option><option value="phone">Auto: follow the phone</option><option value="dark">Always black</option><option value="light">Always white</option></select></label>
  <label>Units<select id="s-units"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>
- <label>Gauge goes up to<select id="s-barmax"><option>50</option><option>80</option><option>120</option><option>160</option></select></label>
+ <label>Speed bar goes up to<select id="s-barmax"><option>50</option><option>80</option><option>120</option><option>160</option></select></label>
  <h2>Stats to show</h2>
  <div id="s-stats" class="chips"></div>
  <h2>Voice</h2>

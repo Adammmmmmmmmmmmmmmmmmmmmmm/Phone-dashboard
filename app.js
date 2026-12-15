@@ -19,17 +19,7 @@ const spdUnit=()=>cfg.units==='mph'?'mph':'km/h';
 const km=(v,n=1)=>(v*k()).toFixed(n)+' '+(cfg.units==='mph'?'mi':'km');
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 
-// ---- speed gauge: a ring of ticks ----
-const NS='http://www.w3.org/2000/svg',NT=61;let ticks=[];
-function buildGauge(){
- const svg=$('ticks');svg.replaceChildren();ticks=[];
- for(let i=0;i<NT;i++){
-  const a=(135+270*i/(NT-1))*Math.PI/180,major=i%6===0,r1=major?80:86,l=document.createElementNS(NS,'line');
-  l.setAttribute('x1',100+r1*Math.cos(a));l.setAttribute('y1',100+r1*Math.sin(a));l.setAttribute('x2',100+96*Math.cos(a));l.setAttribute('y2',100+96*Math.sin(a));
-  svg.append(l);ticks.push({l,major});
-  if(i%12===0){const t=document.createElementNS(NS,'text');t.setAttribute('x',100+68*Math.cos(a));t.setAttribute('y',100+68*Math.sin(a));t.textContent=Math.round(cfg.barmax*i/(NT-1));svg.append(t)}
- }
-}
+for(let i=0;i<24;i++)$('bar').appendChild(el('i'));
 // ---- theme: black at night, white in daylight ----
 function sunElevation(lat,lon,date=new Date()){
  const rad=Math.PI/180,day=(date-Date.UTC(date.getUTCFullYear(),0,0))/864e5,g=2*Math.PI/365*(day-1.5);
@@ -54,6 +44,10 @@ function applyTheme(){
  theme=t;document.documentElement.dataset.theme=t;
  document.querySelector('meta[name=theme-color]').content=t==='dark'?'#000000':'#ffffff';
 }
+$('themebtn').onclick=()=>{
+ const order=['sun','dark','light'],next=order[(order.indexOf(cfg.theme)+1)%3];
+ cfg.theme=next;saveCfg();$('s-theme').value=next;look();say({sun:'Theme: automatic (sunrise and sunset)',dark:'Theme: always black',light:'Theme: always white'}[next],1500);
+};
 matchMedia('(prefers-color-scheme: light)').addEventListener?.('change',applyTheme);
 setInterval(applyTheme,5000);
 
@@ -110,8 +104,7 @@ setInterval(()=>{
  if(started&&Date.now()-lastFix>5000){me.speed=0;$('gps').textContent='GPS …'}
  shown+=(me.speed-shown)*.35;
  $('speed').textContent=spd(shown);
- const lit=shown*k()>0.5?Math.round(Math.min(1,shown*k()/cfg.barmax)*(NT-1)):-1;
- ticks.forEach((t,i)=>t.l.setAttribute('class',(t.major?'maj':'')+(i<=lit?(i>=NT*0.75?' lit hot':' lit'):'')));
+ [...$('bar').children].forEach((e,i)=>e.className=shown*k()>i*cfg.barmax/24+.5?(i>=18?'lit hot':'lit'):'');
  statCells.forEach(x=>{const [num,unit='']=x.f().split(' ');x.v.textContent=num;x.u.textContent=unit});
  $('clock').textContent=new Date().toTimeString().slice(0,5);
  if(++n%50===0){save();if($('p-garage').classList.contains('active')&&!$('p-garage').contains(document.activeElement))garage()}
@@ -222,7 +215,7 @@ $('s-top').onchange=e=>pickHalf('top',e.target.value);
 $('s-bottom').onchange=e=>pickHalf('bottom',e.target.value);
 function look(){
  document.documentElement.style.setProperty('--accent',cfg.color);
- $('unit').textContent=spdUnit().toUpperCase();buildGauge();applyTheme();
+ $('unit').textContent=spdUnit().toUpperCase();applyTheme();$('themebtn').textContent={sun:'◐',phone:'◐',dark:'●',light:'○'}[cfg.theme]||'◐';
  [...$('colors').children].forEach(b=>b.classList.toggle('sel',b.dataset.c===cfg.color));
  $('gatetext').textContent=cfg.gate==0?'open mic':cfg.gate;
 }
