@@ -8,7 +8,7 @@ function say(t,ms=3000){const m=$('msg');m.textContent=t;m.style.display='block'
 // keeps totals from earlier versions
 const d=Object.assign({trip:0,max:0,ride:0,odo:0,moving:0},load('rr50dash',{}));
 const save=()=>store('rr50dash',d);
-const cfg=Object.assign({top:'speed',bottom:'map',split:50,color:'#ff2d20',units:'kmh',barmax:80,stats:['trip','max','avg','odo','ride','clockride'],gate:3,volume:150,follow:'1',vq:6000,range:0},load('cfg',{}));
+const cfg=Object.assign({top:'speed',bottom:'map',split:50,color:'#ff2d20',units:'kmh',barmax:80,stats:['trip','max','avg','odo','ride','clockride'],gate:3,volume:150,follow:'1',vq:6000,range:0,theme:'sun'},load('cfg',{}));
 const saveCfg=()=>store('cfg',cfg);
 const me={lat:null,lon:null,speed:0};
 let shown=0,last=null,lastFix=0,started=false,gforce=0,altitude=null,heading='–';
@@ -19,11 +19,47 @@ const spdUnit=()=>cfg.units==='mph'?'mph':'km/h';
 const km=(v,n=1)=>(v*k()).toFixed(n)+' '+(cfg.units==='mph'?'mi':'km');
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 
-for(let i=0;i<24;i++)$('bar').appendChild(el('i'));
+// ---- speed gauge: a ring of ticks ----
+const NS='http://www.w3.org/2000/svg',NT=61;let ticks=[];
+function buildGauge(){
+ const svg=$('ticks');svg.replaceChildren();ticks=[];
+ for(let i=0;i<NT;i++){
+  const a=(135+270*i/(NT-1))*Math.PI/180,major=i%6===0,r1=major?80:86,l=document.createElementNS(NS,'line');
+  l.setAttribute('x1',100+r1*Math.cos(a));l.setAttribute('y1',100+r1*Math.sin(a));l.setAttribute('x2',100+96*Math.cos(a));l.setAttribute('y2',100+96*Math.sin(a));
+  svg.append(l);ticks.push({l,major});
+  if(i%12===0){const t=document.createElementNS(NS,'text');t.setAttribute('x',100+68*Math.cos(a));t.setAttribute('y',100+68*Math.sin(a));t.textContent=Math.round(cfg.barmax*i/(NT-1));svg.append(t)}
+ }
+}
+// ---- theme: black at night, white in daylight ----
+function sunElevation(lat,lon,date=new Date()){
+ const rad=Math.PI/180,day=(date-Date.UTC(date.getUTCFullYear(),0,0))/864e5,g=2*Math.PI/365*(day-1.5);
+ const eqt=229.18*(0.000075+0.001868*Math.cos(g)-0.032077*Math.sin(g)-0.014615*Math.cos(2*g)-0.040849*Math.sin(2*g));
+ const dec=0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g);
+ const min=date.getUTCHours()*60+date.getUTCMinutes()+date.getUTCSeconds()/60;
+ const ha=(((min+eqt+4*lon)%1440)+1440)%1440/4-180;
+ return Math.asin(Math.sin(lat*rad)*Math.sin(dec)+Math.cos(lat*rad)*Math.cos(dec)*Math.cos(ha*rad))/rad;
+}
+let theme=document.documentElement.dataset.theme||'dark';
+const phoneDark=()=>!matchMedia('(prefers-color-scheme: light)').matches;
+function themeNow(){
+ if(cfg.theme==='dark'||cfg.theme==='light')return cfg.theme;
+ if(cfg.theme==='sun'){
+  const pos=me.lat!=null?me:load('lastpos',null);
+  if(pos){const e=sunElevation(pos.lat,pos.lon);return e<(theme==='dark'?0:-2)?'dark':'light'} // small gap so it does not flicker at dusk
+ }
+ return phoneDark()?'dark':'light';
+}
+function applyTheme(){
+ const t=themeNow();if(t===theme&&document.documentElement.dataset.theme===t)return;
+ theme=t;document.documentElement.dataset.theme=t;
+ document.querySelector('meta[name=theme-color]').content=t==='dark'?'#000000':'#ffffff';
+}
+matchMedia('(prefers-color-scheme: light)').addEventListener?.('change',applyTheme);
+setInterval(applyTheme,5000);
 
 function dist(a,b){const r=Math.PI/180,x=(b.lon-a.lon)*r*Math.cos((a.lat+b.lat)*r/2),y=(b.lat-a.lat)*r;return Math.hypot(x,y)*6371}
 
-let still=0,pending=0;
+let still=0,pending=0,lastSaved=0;
 function onPos(p){
  const c=p.coords;lastFix=Date.now();
  $('gps').textContent='GPS ±'+Math.round(c.accuracy)+'m';
@@ -42,6 +78,7 @@ function onPos(p){
  if(!last)last={...here,t:p.timestamp};
  else if(v>0){if(dt<10&&step*1000>c.accuracy*0.5){d.trip+=step;d.odo+=step;d.ride+=dt;d.moving+=dt}last={...here,t:p.timestamp}}
  else last.t=p.timestamp;
+ if(Date.now()-lastSaved>300000){lastSaved=Date.now();store('lastpos',{lat:+here.lat.toFixed(2),lon:+here.lon.toFixed(2)})}
  Object.assign(me,here,{speed:v});if(v>d.max&&v<150)d.max=v;
  altitude=c.altitude;
  if(v>5&&c.heading!=null&&!isNaN(c.heading))heading=['N','NE','E','SE','S','SW','W','NW'][Math.round(c.heading/45)%8];
@@ -73,7 +110,8 @@ setInterval(()=>{
  if(started&&Date.now()-lastFix>5000){me.speed=0;$('gps').textContent='GPS …'}
  shown+=(me.speed-shown)*.35;
  $('speed').textContent=spd(shown);
- [...$('bar').children].forEach((e,i)=>e.className=shown*k()>i*cfg.barmax/24+.5?(i>=18?'lit hot':'lit'):'');
+ const lit=shown*k()>0.5?Math.round(Math.min(1,shown*k()/cfg.barmax)*(NT-1)):-1;
+ ticks.forEach((t,i)=>t.l.setAttribute('class',(t.major?'maj':'')+(i<=lit?(i>=NT*0.75?' lit hot':' lit'):'')));
  statCells.forEach(x=>{const [num,unit='']=x.f().split(' ');x.v.textContent=num;x.u.textContent=unit});
  $('clock').textContent=new Date().toTimeString().slice(0,5);
  if(++n%50===0){save();if($('p-garage').classList.contains('active')&&!$('p-garage').contains(document.activeElement))garage()}
@@ -184,7 +222,7 @@ $('s-top').onchange=e=>pickHalf('top',e.target.value);
 $('s-bottom').onchange=e=>pickHalf('bottom',e.target.value);
 function look(){
  document.documentElement.style.setProperty('--accent',cfg.color);
- $('unit').textContent=spdUnit().toUpperCase();
+ $('unit').textContent=spdUnit().toUpperCase();buildGauge();applyTheme();
  [...$('colors').children].forEach(b=>b.classList.toggle('sel',b.dataset.c===cfg.color));
  $('gatetext').textContent=cfg.gate==0?'open mic':cfg.gate;
 }
@@ -192,9 +230,9 @@ for(const c of ['#ff2d20','#ff8a00','#0a84ff','#16a34a','#c026d3']){
  const b=el('button');b.dataset.c=c;b.style.background=c;b.setAttribute('aria-label','colour '+c);
  b.onclick=()=>{cfg.color=c;saveCfg();look()};$('colors').append(b);
 }
-for(const name of ['split','units','barmax','gate','volume','follow','vq','range']){
+for(const name of ['split','units','barmax','gate','volume','follow','vq','range','theme']){
  const input=$('s-'+name);input.value=cfg[name];
- input.oninput=()=>{cfg[name]=['units','follow'].includes(name)?input.value:+input.value;saveCfg();look();if(name==='split')layout()};
+ input.oninput=()=>{cfg[name]=['units','follow','theme'].includes(name)?input.value:+input.value;saveCfg();look();if(name==='split')layout()};
 }
 for(const [id,[label]] of Object.entries(STATS)){
  const b=el('button',cfg.stats.includes(id)?'sel':'',label);

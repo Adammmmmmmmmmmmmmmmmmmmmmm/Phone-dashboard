@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ride Dash">
 <meta name="theme-color" content="#000000">
+<script>try{var c=JSON.parse(localStorage.cfg||"{}");var t=c.theme==="light"?"light":c.theme==="dark"?"dark":matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>Ride Dash</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
@@ -29,8 +30,7 @@
 
 <div id="stash">
  <div class="widget" id="w-speed">
-  <div id="speed">0</div><div class="unit" id="unit">KM/H</div>
-  <div class="bar" id="bar"></div>
+  <div id="gauge"><svg id="ticks" viewBox="0 0 200 200"></svg><div id="readout"><div id="speed">0</div></div><div class="unit" id="unit">KM/H</div></div>
   <div id="nearest" class="dim"></div>
  </div>
  <div class="widget" id="w-stats"></div>
@@ -70,8 +70,9 @@
  <label>Size of first half<input id="s-split" type="range" min="25" max="75" step="5"></label>
  <h2>Look</h2>
  <label>Colour<div class="row" id="colors"></div></label>
+ <label>Theme<select id="s-theme"><option value="sun">Auto: black at night, white by day</option><option value="phone">Auto: follow the phone</option><option value="dark">Always black</option><option value="light">Always white</option></select></label>
  <label>Units<select id="s-units"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>
- <label>Speed bar goes up to<select id="s-barmax"><option>50</option><option>80</option><option>120</option><option>160</option></select></label>
+ <label>Gauge goes up to<select id="s-barmax"><option>50</option><option>80</option><option>120</option><option>160</option></select></label>
  <h2>Stats to show</h2>
  <div id="s-stats" class="chips"></div>
  <h2>Voice</h2>
